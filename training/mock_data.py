@@ -102,5 +102,8 @@ class MockDataLoader:
         return self.num_iters
 
     def __iter__(self) -> Iterator[dict]:
-        for _ in range(self.num_iters):
+        # Infinite stream: the trainer controls how many steps to take
+        # (max_iters x grad_accum). A fresh batch per step avoids memorizing
+        # a single sample.
+        while True:
             yield make_mock_batch(**self.batch_kwargs)

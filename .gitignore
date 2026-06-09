@@ -17,6 +17,10 @@ outputs/
 checkpoints
 checkpoints/
 hf_cache/
+
+# Training data (downloaded datasets carry upstream NC/ShareAlike licenses;
+# never commit them)
+data/
 *.distcp
 *.safetensors
 *.pt
