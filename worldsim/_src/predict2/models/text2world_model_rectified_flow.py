@@ -25,13 +25,22 @@ import numpy as np
 import torch
 import tqdm
 from einops import rearrange
-from megatron.core import parallel_state
 from torch import Tensor
 from torch.distributed._composable.fsdp import FSDPModule, fully_shard
 from torch.distributed._tensor.api import DTensor
 from torch.distributed.device_mesh import DeviceMesh
 from torch.nn.modules.module import _IncompatibleKeys
 from torch.nn.utils.clip_grad import clip_grad_norm_
+
+try:
+    from megatron.core import parallel_state
+except Exception:
+    class _UnavailableParallelState:
+        @staticmethod
+        def is_initialized():
+            return False
+
+    parallel_state = _UnavailableParallelState()
 
 from worldsim._ext.imaginaire.flags import INTERNAL
 from worldsim._ext.imaginaire.lazy_config import LazyDict

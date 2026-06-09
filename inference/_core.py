@@ -160,6 +160,7 @@ def run_inference(
     condition_frames: np.ndarray,
     prompt: str,
     negative_prompt: str | None = None,
+    text_embeddings: dict[str, torch.Tensor] | None = None,
     fps: float = 15.0,
     num_frames: int = 81,
     height: int = 480,
@@ -177,8 +178,8 @@ def run_inference(
     in the same way the CLI does, or pass arbitrary arrays for non-file
     inputs.
     """
-    assert getattr(model, "text_encoder", None) is not None, (
-        "model.text_encoder is None; this experiment expected compute_online=True."
+    assert text_embeddings is not None or getattr(model, "text_encoder", None) is not None, (
+        "model.text_encoder is None and no precomputed text embeddings were provided."
     )
     torch.manual_seed(seed)
 
@@ -199,15 +200,19 @@ def run_inference(
         if negative_prompt is not None
         else COSMOS_DEFAULT_NEGATIVE_PROMPT
     )
-    # Neg-first encode order mirrors evaluate.py (line 1214 before per-sample
-    # loop). Reversing it shifts cuDNN's algorithm-selection cache and
-    # perturbs bf16 reductions by ~1e-3.
-    neg_emb = model.text_encoder.compute_text_embeddings_online(
-        {"ai_caption": [neg_text], "images": None}, "ai_caption",
-    )
-    cond_emb = model.text_encoder.compute_text_embeddings_online(
-        {"ai_caption": data_batch["ai_caption"], "images": None}, "ai_caption",
-    )
+    if text_embeddings is None:
+        # Neg-first encode order mirrors evaluate.py (line 1214 before per-sample
+        # loop). Reversing it shifts cuDNN's algorithm-selection cache and
+        # perturbs bf16 reductions by ~1e-3.
+        neg_emb = model.text_encoder.compute_text_embeddings_online(
+            {"ai_caption": [neg_text], "images": None}, "ai_caption",
+        )
+        cond_emb = model.text_encoder.compute_text_embeddings_online(
+            {"ai_caption": data_batch["ai_caption"], "images": None}, "ai_caption",
+        )
+    else:
+        cond_emb = text_embeddings["cond"].to(**model.tensor_kwargs)
+        neg_emb = text_embeddings["neg"].to(**model.tensor_kwargs)
     data_batch["t5_text_embeddings"] = cond_emb.to(dtype=embed_dtype)
     data_batch["t5_text_mask"] = torch.ones(
         cond_emb.shape[0], cond_emb.shape[1], device="cuda", dtype=embed_dtype,

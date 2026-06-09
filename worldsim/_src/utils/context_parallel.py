@@ -20,7 +20,8 @@ try:
     import megatron.core.parallel_state as parallel_state
 
     USE_MEGATRON = True
-except ImportError:
+except Exception:
+    parallel_state = None
     USE_MEGATRON = False
 
 import torch

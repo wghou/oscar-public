@@ -18,8 +18,17 @@ from typing import Callable, Dict, Optional, Tuple
 
 import attrs
 import torch
-from megatron.core import parallel_state
 from torch import Tensor
+
+try:
+    from megatron.core import parallel_state
+except Exception:
+    class _UnavailableParallelState:
+        @staticmethod
+        def is_initialized():
+            return False
+
+    parallel_state = _UnavailableParallelState()
 
 from worldsim._src.modules.conditioner import DataType
 from worldsim._src.conditioner.cosmos2_v2v_conditioner import Video2WorldCondition

@@ -20,7 +20,6 @@ import string
 from typing import List, Optional, Union
 
 import ftfy
-import pytest
 import regex as re
 import torch
 import torch.distributed.checkpoint as dcp
@@ -34,6 +33,17 @@ from transformers import AutoTokenizer
 from  worldsim._ext.imaginaire.checkpointer.s3_filesystem import S3StorageReader
 from  worldsim._ext.imaginaire.utils import distributed, log, misc
 from  worldsim._ext.imaginaire.utils.easy_io import easy_io
+
+try:
+    import pytest
+except ImportError:
+    class _PytestFallback:
+        class mark:
+            @staticmethod
+            def L2(func):
+                return func
+
+    pytest = _PytestFallback()
 
 """
 Usage:
@@ -543,13 +553,15 @@ class UMT5EncoderModel:
         self,
         text_len=512,
         dtype=torch.bfloat16,
-        device=torch.cuda.current_device(),
+        device=None,
         checkpoint_path="./checkpoints/ChronoEdit-14B/models_t5_umt5-xxl-enc-bf16.pth",
         tokenizer_path="google/umt5-xxl",
         credential_path: Optional[str] = "credentials/s3_training.secret",
         enable_fsdp_shard: bool = False,
     ):
         assert not enable_fsdp_shard, "FSDP is not supported for UMT5"
+        if device is None:
+            device = torch.cuda.current_device()
         self.text_len = text_len
         self.dtype = dtype
         self.device = device

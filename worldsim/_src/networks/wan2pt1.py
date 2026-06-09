@@ -49,7 +49,18 @@ from torch.distributed import ProcessGroup, get_process_group_ranks
 from torch.distributed._composable.fsdp import fully_shard
 from torch.distributed.algorithms._checkpoint.checkpoint_wrapper import checkpoint_wrapper as ptd_checkpoint_wrapper
 from torchvision import transforms
-from transformer_engine.pytorch.attention import DotProductAttention
+
+try:
+    from transformer_engine.pytorch.attention import DotProductAttention
+except Exception as _te_import_error:
+    class DotProductAttention(nn.Module):
+        def __init__(self, *args, **kwargs):
+            del args, kwargs
+            raise ImportError(
+                "Wan2pt1 attention requires Transformer Engine with PyTorch "
+                "extension support. The public OSCAR inference config uses the "
+                "minimal DiT backend and does not require this class."
+            ) from _te_import_error
 
 from  worldsim._ext.imaginaire.utils import log
 from worldsim._ext.callbacks.model_weights_stats import WeightTrainingStat

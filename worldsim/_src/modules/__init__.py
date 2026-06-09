@@ -13,7 +13,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from worldsim._src.predict2.networks.minimal_lvg_v1_dit import MinimalV1LVGDiT
 from worldsim._src.modules.selective_activation_checkpoint import SACConfig
 
 __all__ = ["MinimalV1LVGDiT", "SACConfig"]
+
+
+def __getattr__(name):
+    if name == "MinimalV1LVGDiT":
+        from worldsim._src.predict2.networks.minimal_lvg_v1_dit import MinimalV1LVGDiT
+
+        return MinimalV1LVGDiT
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

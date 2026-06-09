@@ -107,6 +107,14 @@ PY
 )"
 
 mkdir -p outputs
+text_embedding_args=()
+text_embeddings="/tmp/${case_name}_text_embeddings_$$.pt"
+if [ "${OSCAR_INLINE_TEXT_ENCODER:-0}" != "1" ]; then
+    PYTHONPATH=. .venv/bin/python inference/precompute_text_embeddings.py \
+        --prompt "$prompt" \
+        --output "$text_embeddings"
+    text_embedding_args+=(--text-embeddings "$text_embeddings")
+fi
 # OSCAR_QA_RGB_VIDEO=1 feeds the GT rgb.mp4 as batch["video"] for byte-parity
 # with worldsim_private/scripts/evaluate.py. Production users without GT must
 # leave this unset; the script then tiles --first-frame across the window.
@@ -121,9 +129,11 @@ PYTHONPATH=. \
         --skeleton-video "$ASSET/gripper_scenario.mp4" \
         --start-frame "$SF" \
         --prompt "$prompt" \
+        "${text_embedding_args[@]}" \
         --num-steps 35 --guidance 6.0 --seed "$SEED_VAL" \
         --output "outputs/${case_name}.mp4" \
         "${qa_args[@]}"
 
 rm -f "$first_frame"
+rm -f "$text_embeddings"
 echo "[done] outputs/${case_name}.mp4"

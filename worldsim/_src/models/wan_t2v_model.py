@@ -26,13 +26,22 @@ import attrs
 import numpy as np
 import torch
 from einops import rearrange
-from megatron.core import parallel_state
 from torch import Tensor
 from torch.distributed._composable.fsdp import FSDPModule, fully_shard
 from torch.distributed._tensor.api import DTensor
 from torch.distributed.checkpoint.state_dict import StateDictOptions, set_model_state_dict, get_model_state_dict
 from torch.distributed.tensor import distribute_tensor
 from torch.nn.modules.module import _IncompatibleKeys
+
+try:
+    from megatron.core import parallel_state
+except Exception:
+    class _UnavailableParallelState:
+        @staticmethod
+        def is_initialized():
+            return False
+
+    parallel_state = _UnavailableParallelState()
 
 try:
     from peft import LoraConfig, inject_adapter_in_model

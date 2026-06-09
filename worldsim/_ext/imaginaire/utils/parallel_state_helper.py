@@ -23,11 +23,14 @@ To mitigate these issues, this module provides stable functions that ensure the 
 
 try:
     from megatron.core import parallel_state
-except ImportError:
-    print("Megatron is not installed, is_tp_cp_pp_rank0 functions will not work.")
+except Exception:
+    parallel_state = None
+    print("Megatron is not available, is_tp_cp_pp_rank0 functions will not work.")
 
 
 def is_tp_cp_pp_rank0():
+    if parallel_state is None:
+        return True
     return (
         parallel_state.get_tensor_model_parallel_rank() == 0
         and parallel_state.get_pipeline_model_parallel_rank() == 0

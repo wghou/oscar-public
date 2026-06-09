@@ -27,13 +27,13 @@ try:
     import megatron.core.parallel_state as parallel_state
 
     USE_MEGATRON = True
-except ImportError:
+except Exception:
+    parallel_state = None
     USE_MEGATRON = False
 
 import numpy as np
 import torch
 import torch.amp as amp
-import transformer_engine as te
 from einops import rearrange, repeat
 from einops.layers.torch import Rearrange
 from torch import nn
@@ -49,9 +49,20 @@ except ImportError:
 from torchvision import transforms
 
 try:
-    from transformer_engine.pytorch.attention.rope import apply_rotary_pos_emb
-except ImportError:
-    from transformer_engine.pytorch.attention import apply_rotary_pos_emb
+    import transformer_engine as te
+    from transformer_engine.pytorch.attention.rope import apply_rotary_pos_emb as _te_apply_rotary_pos_emb
+
+    TE_AVAILABLE = True
+except Exception:
+    try:
+        import transformer_engine as te
+        from transformer_engine.pytorch.attention import apply_rotary_pos_emb as _te_apply_rotary_pos_emb
+
+        TE_AVAILABLE = True
+    except Exception:
+        te = None
+        _te_apply_rotary_pos_emb = None
+        TE_AVAILABLE = False
 from torch.nn.attention.flex_attention import BlockMask, create_block_mask, flex_attention
 
 
@@ -232,6 +243,47 @@ class RMSNorm(torch.nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         output = self._norm(x.float()).type_as(x)
         return output * self.weight
+
+
+def make_rms_norm(dim: int, eps: float) -> nn.Module:
+    if TE_AVAILABLE:
+        return te.pytorch.RMSNorm(dim, eps=eps)
+    return RMSNorm(dim, eps=eps)
+
+
+def apply_rotary_pos_emb(
+    tensor: torch.Tensor,
+    freqs: torch.Tensor,
+    tensor_format: str = "bshd",
+    fused: bool = True,
+) -> torch.Tensor:
+    if _te_apply_rotary_pos_emb is not None:
+        return _te_apply_rotary_pos_emb(tensor, freqs, tensor_format=tensor_format, fused=fused)
+
+    if tensor_format != "bshd":
+        raise NotImplementedError(
+            "PyTorch rotary fallback only supports tensor_format='bshd'. "
+            "Install Transformer Engine for other formats."
+        )
+    del fused
+
+    freqs = freqs.squeeze(1).squeeze(1)
+    half = tensor.shape[-1] // 2
+    if freqs.shape[-1] == tensor.shape[-1]:
+        freqs = freqs[..., :half]
+    elif freqs.shape[-1] != half:
+        raise ValueError(
+            f"Rotary embedding last dim must be {half} or {tensor.shape[-1]}, got {freqs.shape[-1]}"
+        )
+    cos, sin = freqs.cos(), freqs.sin()
+    view_shape = [1] * tensor.ndim
+    view_shape[1] = cos.shape[0]
+    view_shape[-1] = cos.shape[-1]
+    cos = cos.view(view_shape)
+    sin = sin.view(view_shape)
+
+    x1, x2 = tensor[..., :half], tensor[..., half:]
+    return torch.cat([x1 * cos - x2 * sin, x2 * cos + x1 * sin], dim=-1).to(tensor.dtype)
 
 
 # ---------------------- Feed Forward Network -----------------------
@@ -452,10 +504,10 @@ class Attention(nn.Module):
         self.use_wan_fp32_strategy = use_wan_fp32_strategy
 
         self.q_proj = nn.Linear(query_dim, inner_dim, bias=False)
-        self.q_norm = te.pytorch.RMSNorm(self.head_dim, eps=1e-6)
+        self.q_norm = make_rms_norm(self.head_dim, eps=1e-6)
 
         self.k_proj = nn.Linear(context_dim, inner_dim, bias=False)
-        self.k_norm = te.pytorch.RMSNorm(self.head_dim, eps=1e-6)
+        self.k_norm = make_rms_norm(self.head_dim, eps=1e-6)
 
         self.v_proj = nn.Linear(context_dim, inner_dim, bias=False)
         self.v_norm = nn.Identity()
@@ -464,6 +516,13 @@ class Attention(nn.Module):
         self.output_dropout = nn.Dropout(dropout) if dropout > 1e-4 else nn.Identity()
 
         if self.backend == "transformer_engine":
+            if not TE_AVAILABLE:
+                raise ImportError(
+                    "Transformer Engine attention backend was requested, but the "
+                    "Transformer Engine PyTorch extension is not available. "
+                    "Use a non-TE backend such as 'minimal_a2a' or install/build "
+                    "Transformer Engine with PyTorch support."
+                )
             from transformer_engine.pytorch.attention import DotProductAttention
 
             self.attn_op = DotProductAttention(
@@ -586,7 +645,7 @@ class I2VCrossAttention(Attention):
         inner_dim = self.head_dim * self.n_heads
         self.k_img = nn.Linear(img_latent_dim, inner_dim, bias=False)
         self.v_img = nn.Linear(img_latent_dim, inner_dim, bias=False)
-        self.k_img_norm = te.pytorch.RMSNorm(self.head_dim, eps=1e-6)
+        self.k_img_norm = make_rms_norm(self.head_dim, eps=1e-6)
 
     def init_weights(self) -> None:
         super().init_weights()
@@ -1554,7 +1613,7 @@ class MiniTrainDIT(WeightTrainingStat):
             use_wan_fp32_strategy=self.use_wan_fp32_strategy,
         )
 
-        self.t_embedding_norm = te.pytorch.RMSNorm(model_channels, eps=1e-6)
+        self.t_embedding_norm = make_rms_norm(model_channels, eps=1e-6)
         if extra_image_context_dim is not None:
             self.img_context_proj = nn.Sequential(
                 nn.Linear(

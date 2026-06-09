@@ -112,6 +112,15 @@ def parse_arguments() -> argparse.Namespace:
     )
     p.add_argument("--num-steps", type=int, default=35)
     p.add_argument("--guidance", type=float, default=6.0)
+    p.add_argument(
+        "--text-embeddings",
+        type=Path,
+        default=None,
+        help=(
+            "Optional torch file with precomputed {'cond', 'neg'} text embeddings. "
+            "When provided, the model skips loading the online Cosmos-Reason1 text encoder."
+        ),
+    )
     p.add_argument("--shift", type=float, default=5.0)
     p.add_argument("--num-frames", type=int, default=81)
     p.add_argument("--height", type=int, default=480)
@@ -155,11 +164,16 @@ def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
     os.chdir(repo_root)
     config_file = "worldsim/_src/configs/agibot_control/config.py"
+    extra_overrides = []
+    if args.text_embeddings is not None:
+        extra_overrides.append("model.config.text_encoder_config.compute_online=False")
+
     model, _ = load_model_from_checkpoint(
         experiment_name="cosmos2_robot_plus_human_v2_70f",
         checkpoint_path=args.checkpoint,
         enable_fsdp=False,
         config_file=config_file,
+        extra_overrides=extra_overrides,
     )
 
     first_frame_np = load_first_frame_np(args.first_frame, args.height, args.width)
@@ -182,12 +196,17 @@ def main() -> int:
             log.warning(f"could not auto-detect fps ({e!r}); falling back to 15.0")
             args.fps = 15.0
 
+    text_embeddings = None
+    if args.text_embeddings is not None:
+        text_embeddings = torch.load(args.text_embeddings, map_location="cpu", weights_only=True)
+
     sample = run_inference(
         model,
         rgb_frames=rgb_np,
         condition_frames=skel_np,
         prompt=args.prompt,
         negative_prompt=args.negative_prompt,
+        text_embeddings=text_embeddings,
         fps=args.fps,
         num_frames=args.num_frames,
         height=args.height,

@@ -32,9 +32,9 @@ from worldsim._ext.imaginaire.utils.misc import get_local_tensor_if_DTensor
 
 try:
     from megatron.core import parallel_state
-except ImportError:
+except Exception:
     parallel_state = None
-    print("Megatron-core is not installed.")
+    print("Megatron-core is not available.")
 
 
 if TYPE_CHECKING:

@@ -29,9 +29,9 @@ try:
     from megatron.core import ModelParallelConfig
 
     USE_MEGATRON = True
-except ImportError:
+except Exception:
     USE_MEGATRON = False
-    print("Megatron-core is not installed.")
+    print("Megatron-core is not available.")
 
 from worldsim._ext.imaginaire.lazy_config import LazyCall as L
 from worldsim._ext.imaginaire.lazy_config import LazyDict

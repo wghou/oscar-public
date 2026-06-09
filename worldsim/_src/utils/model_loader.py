@@ -33,6 +33,7 @@ def load_model_from_checkpoint(
     instantiate_ema=True,
     seed=0,
     experiment_opts: list[str] = [],
+    extra_overrides: list[str] | None = None,
 ):
     """
     experiment_name: experiment name
@@ -47,7 +48,10 @@ def load_model_from_checkpoint(
     """
     config_module = get_config_module(config_file)
     config = importlib.import_module(config_module).make_config()
-    config = override(config, ["--", f"experiment={experiment_name}"] + experiment_opts)
+    overrides = ["--", f"experiment={experiment_name}"] + experiment_opts
+    if extra_overrides:
+        overrides.extend(extra_overrides)
+    config = override(config, overrides)
 
     config.model.config.ema.enabled = False
 

@@ -42,8 +42,9 @@ if TYPE_CHECKING:
 
 try:
     from megatron.core import parallel_state
-except ImportError:
-    print("Megatron-core is not installed.")
+except Exception:
+    parallel_state = None
+    print("Megatron-core is not available.")
 
 
 def init() -> int | None:
@@ -184,7 +185,11 @@ def parallel_model_wrapper(config_ddp: DDPConfig, model: torch.nn.Module) -> tor
     if dist.is_available() and dist.is_initialized():
         local_rank = int(os.getenv("LOCAL_RANK", 0))
         try:
-            ddp_group = parallel_state.get_data_parallel_group(with_context_parallel=True)
+            ddp_group = (
+                parallel_state.get_data_parallel_group(with_context_parallel=True)
+                if parallel_state is not None
+                else None
+            )
         except Exception as e:
             log.info(e)
             log.info("parallel_state not initialized, treating all GPUs equally for DDP")

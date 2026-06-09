@@ -25,7 +25,8 @@ try:
     from megatron.core import parallel_state
 
     USE_MEGATRON = True
-except ImportError:
+except Exception:
+    parallel_state = None
     USE_MEGATRON = False
 
 from worldsim._ext.imaginaire.utils import distributed, log
